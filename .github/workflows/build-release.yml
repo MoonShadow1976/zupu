@@ -141,10 +141,11 @@ jobs:
           # Linux：x64 / x86（GNU；x86 需要 multilib）
           - { os: ubuntu-24.04, platform: linux, arch: x64, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04, platform: linux, arch: x86, target: i686-unknown-linux-gnu }
-          # macOS：Intel x64 / Apple Silicon arm64。
+          # macOS：Intel x64 / Apple Silicon arm64，都在 macos-15-intel 上构建（Rust 交叉编译 arm64）。
+          # 不用 macos-15（arm64）runner：实测 arm64 runner 队列可能长时间不分配；x64 runner 更稳。
           # 32 位 macOS（i686-apple-darwin）Rust 已不提供预编译 std，且现代 macOS 无法运行 32 位程序，所以没有 macos-x86。
           - { os: macos-15-intel, platform: macos, arch: x64, target: x86_64-apple-darwin }
-          - { os: macos-15, platform: macos, arch: arm64, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, platform: macos, arch: arm64, target: aarch64-apple-darwin }
     steps:
       - name: Checkout
         uses: actions/checkout@v4
