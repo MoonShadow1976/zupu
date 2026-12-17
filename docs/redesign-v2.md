@@ -12,16 +12,18 @@
 
 旧版手绘 SVG 地图、旧单人物故事接口、旧 GEDCOM 专用导入导出路径会被替换；不保留兼容层。
 
+> **后续增补（2026-12-17 晚）**：用户要求地图标注中文；底图默认改为 OpenFreeMap 矢量街道（Liberty，中文标注优先 `name:zh-Hans/name:zh`），并增加「中文 / English」语言切换。中文模式还有明亮地图（Bright）与无标注 Esri 卫星；English 模式保留 Esri 街道/地形/卫星。以下关于 Esri 作为默认底图的段落是当时的选型记录，现状见 README「地图选型」「语言与底图」。同轮新增 GitHub Actions 自动构建与 Releases，见 README「下载可执行文件与自动构建」。
+
 ## 技术选型（含天地图结论）
 
 - **地图引擎**：MapLibre GL JS 5.x（本地 vendor，不走 CDN）。v5 内置 `globe` 投影，
   同一个地图实例可以切换 2D/3D 球体，支持 GeoJSON 图层、数据驱动样式、点击选点，
-  缩放上限由底图决定（Esri 街道/地形/卫星均为 19），足以看到村级。
+  缩放上限由底图决定（Esri 街道/地形/卫星均为 19；矢量瓦片 z14 后超缩放），足以看到村级。
 - **不直接用天地图 API 作为主方案**：天地图需要申请 Key，覆盖以中国为主，
   三维地球与自定义样式也不是它的强项；而且我们的行政区划底图来自 DataV（GCJ-02），
   与天地图（CGCS2000，近似 WGS84）叠加前仍需做坐标转换。因此选择 MapLibre + 公开全球底图
-  （最终落地为 Esri 标准街道 / 地形图 / 卫星影像：实测 OSM 主站会超时、Carto 现需 Key，
-  Esri 三套无 Key 可用），统一使用 WGS84；需要天地图时可以在 `map-config.js`
+  （当时先落地 Esri；后续改为 OpenFreeMap 中文矢量底图优先并加语言切换：实测 OSM 主站会超时、Carto 现需 Key，
+  Esri 无 Key 可用；OpenFreeMap 也无需 Key），统一使用 WGS84；需要天地图时可以在 `map-config.js`
   追加带 Key 的 raster 源，不必改地图逻辑。
 - **坐标**：全部用 WGS84。DataV 行政区划数据（GCJ-02）在构建脚本里转成 WGS84；
   旧 `gazetteer.json` 也转成 WGS84。旧库里已有的旧坐标不做自动换算——它们多半是
