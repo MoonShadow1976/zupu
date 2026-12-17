@@ -144,7 +144,7 @@ jobs:
           # macOS：Intel x64 / Apple Silicon arm64。
           # 32 位 macOS（i686-apple-darwin）Rust 已不提供预编译 std，且现代 macOS 无法运行 32 位程序，所以没有 macos-x86。
           - { os: macos-15-intel, platform: macos, arch: x64, target: x86_64-apple-darwin }
-          - { os: macos-14, platform: macos, arch: arm64, target: aarch64-apple-darwin }
+          - { os: macos-15, platform: macos, arch: arm64, target: aarch64-apple-darwin }
     steps:
       - name: Checkout
         uses: actions/checkout@v4
