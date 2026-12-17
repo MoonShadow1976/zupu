@@ -1,0 +1,277 @@
+name: Build & Release
+
+on:
+  # 主分支每次 push 构建最新提交；同一分支的新 run 会取消旧 run（见 concurrency）。
+  push:
+    branches: [main]
+    tags: ['v*']
+  # 手动：可留空 tag 构建当前选择的分支（更新 latest 预发布）；也可填一个已存在的 tag 发正式版。
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已有 tag（如 v0.1.0）；留空 = 构建当前分支'
+        required: false
+        type: string
+      publish:
+        description: '是否发布到 Releases（默认 true）'
+        required: false
+        default: true
+        type: boolean
+
+# 最小权限：只有 release job 申请 contents: write。
+permissions:
+  contents: read
+
+concurrency:
+  # 分支 push：按分支分组并取消旧 run，这样连续 push 多个 commit 只会完成最后一次。
+  # tag push：按 tag 分组且不取消；手动触发：按输入 tag/当前 ref 分组且不取消。
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
+jobs:
+  prepare:
+    name: Test & resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
+      commit: ${{ steps.meta.outputs.commit }}
+      version: ${{ steps.meta.outputs.version }}
+      ref_name: ${{ steps.meta.outputs.ref_name }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      release_name: ${{ steps.meta.outputs.release_name }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      publish: ${{ steps.meta.outputs.publish }}
+      mode: ${{ steps.meta.outputs.mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # tag push 用 tag；手动填了 tag 用那个 tag；其余用本次 run 的 commit。
+          ref: ${{ (github.ref_type == 'tag' && github.ref) || (inputs.tag != '' && format('refs/tags/{0}', inputs.tag)) || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: prepare
+
+      - name: Resolve build identity
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          TAG_INPUT: ${{ inputs.tag }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          tag=""
+          if [ "${REF_TYPE}" = "tag" ]; then tag="${REF_NAME}"; fi
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${TAG_INPUT}" ]; then tag="${TAG_INPUT}"; fi
+          publish="true"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${PUBLISH_INPUT}" = "false" ]; then publish="false"; fi
+
+          commit="$(git rev-parse HEAD)"
+          if [ -n "${tag}" ]; then
+            # checkout 用的是 refs/tags/<tag>；这里再核对 HEAD 确实指向该 tag，防止填错/漂移。
+            if [ "$(git rev-parse "refs/tags/${tag}^{commit}")" != "${commit}" ]; then
+              echo "::error::HEAD 不是 tag ${tag} 指向的提交，请检查 tag 输入。"
+              exit 1
+            fi
+            checkout_ref="refs/tags/${tag}"
+            version="$(printf '%s' "${tag}" | sed 's#[^0-9A-Za-z._-]#-#g')"
+            release_tag="${tag}"
+            release_name="zupu ${tag}"
+            prerelease="false"
+            mode="tag"
+          else
+            checkout_ref="${commit}"
+            version="$(printf '%s' "${commit}" | cut -c1-7)"
+            release_tag="latest"
+            release_name="Latest build · ${REF_NAME} · ${version}"
+            prerelease="true"
+            mode="rolling"
+            if [ "${publish}" != "true" ]; then release_tag=""; fi
+          fi
+
+          {
+            echo "checkout_ref=${checkout_ref}"
+            echo "commit=${commit}"
+            echo "version=${version}"
+            echo "ref_name=${REF_NAME}"
+            echo "release_tag=${release_tag}"
+            echo "release_name=${release_name}"
+            echo "prerelease=${prerelease}"
+            echo "publish=${publish}"
+            echo "mode=${mode}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "mode=${mode}, version=${version}, commit=${commit}, publish=${publish}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Frontend syntax check
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for file in crates/server/web/js/*.js; do node --check "$file"; done
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  build:
+    name: ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows：x64 / x86（MSVC）
+          - { os: windows-latest, platform: windows, arch: x64, target: x86_64-pc-windows-msvc }
+          - { os: windows-latest, platform: windows, arch: x86, target: i686-pc-windows-msvc }
+          # Linux：x64 / x86（GNU；x86 需要 multilib）
+          - { os: ubuntu-24.04, platform: linux, arch: x64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04, platform: linux, arch: x86, target: i686-unknown-linux-gnu }
+          # macOS：Intel x64 / Apple Silicon arm64。
+          # 32 位 macOS（i686-apple-darwin）Rust 已不提供预编译 std，且现代 macOS 无法运行 32 位程序，所以没有 macos-x86。
+          - { os: macos-15-intel, platform: macos, arch: x64, target: x86_64-apple-darwin }
+          - { os: macos-14, platform: macos, arch: arm64, target: aarch64-apple-darwin }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+          persist-credentials: false
+
+      - name: Install Rust for ${{ matrix.target }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install Linux x86 multilib
+        if: matrix.target == 'i686-unknown-linux-gnu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib libc6-dev-i386
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          bin="target/${TARGET}/release/zupu"
+          test -s "${bin}"
+          name="zupu-${VERSION}-${PLATFORM}-${ARCH}"
+          mkdir -p "dist/${name}"
+          cp "${bin}" "dist/${name}/zupu"
+          chmod +x "dist/${name}/zupu"
+          cp README.md LICENSE "dist/${name}/"
+          tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          ls -lh "dist/${name}.tar.gz"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          $bin = "target/$env:TARGET/release/zupu.exe"
+          if (-not (Test-Path $bin) -or (Get-Item $bin).Length -eq 0) { throw "missing $bin" }
+          $name = "zupu-$env:VERSION-$env:PLATFORM-$env:ARCH"
+          New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
+          Copy-Item $bin "dist/$name/zupu.exe"
+          Copy-Item README.md, LICENSE "dist/$name/"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip" -CompressionLevel Optimal
+          Get-Item "dist/$name.zip" | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zupu-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MODE: ${{ needs.prepare.outputs.mode }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          RELEASE_TITLE: ${{ needs.prepare.outputs.release_name }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+          SOURCE_REF: ${{ needs.prepare.outputs.ref_name }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          if [ "${MODE}" = "rolling" ]; then
+            # latest 是滚动预发布：每次用最新一次构建的产物整体替换（旧 run 已被 concurrency 取消）。
+            # 不用 --generate-notes：滚动版不是 tag 累积的历史，而是单次构建说明。
+            gh release delete "${RELEASE_TAG}" --repo "${GH_REPO}" --yes --cleanup-tag 2>/dev/null || true
+            sleep 2
+            {
+              echo "Auto-built from the latest commit of \`${SOURCE_REF}\`."
+              echo
+              echo "- Commit: [\`${COMMIT:0:7}\`](${SERVER_URL}/${GH_REPO}/commit/${COMMIT})"
+              echo "- Built at: $(date -u +'%Y-%m-%d %H:%M UTC')"
+              echo
+              echo "This prerelease is replaced by later builds. Stable releases are published from \`v*\` tags."
+            } > notes.md
+            gh release create "${RELEASE_TAG}" --repo "${GH_REPO}" --target "${COMMIT}" \
+              --title "${RELEASE_TITLE}" --prerelease --notes-file notes.md dist/*
+          elif gh release view "${RELEASE_TAG}" --repo "${GH_REPO}" >/dev/null 2>&1; then
+            # 同一个 tag 重跑（或手动重发）时覆盖资产，保持 release 笔记不变。
+            gh release upload "${RELEASE_TAG}" dist/* --clobber
+          else
+            gh release create "${RELEASE_TAG}" --repo "${GH_REPO}" --verify-tag \
+              --title "${RELEASE_TITLE}" --generate-notes dist/*
+          fi

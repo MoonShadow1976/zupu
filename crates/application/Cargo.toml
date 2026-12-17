@@ -1,0 +1,21 @@
+[package]
+name = "zupu-application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "用例层：编排领域规则与存储端口，不含任何 SQL 或 HTTP 细节"
+
+[dependencies]
+zupu-domain.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+csv.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+
+# 口令散列用 Argon2id（OWASP 首选），不自己实现。
+# 关掉默认特性里的 rand，盐值用 getrandom 直接取，少一层依赖。
+argon2 = { version = "0.5", default-features = false, features = ["std", "password-hash"] }
+getrandom = "0.3"

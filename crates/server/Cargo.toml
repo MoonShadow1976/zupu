@@ -1,0 +1,34 @@
+[package]
+name = "zupu-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "适配器与装配：Axum 路由 + SQLite 仓储"
+
+[lib]
+name = "zupu_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zupu"
+path = "src/main.rs"
+
+[dependencies]
+zupu-domain.workspace = true
+zupu-application.workspace = true
+
+axum.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+# 用 oneshot 直接驱动 Router，不用真起 TCP 端口：集成测试因此能在一个进程里跑完。
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

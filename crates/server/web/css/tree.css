@@ -1,0 +1,448 @@
+/* 现代家族树（Family Tree）。
+ *
+ * 所有类名都以 ft- 开头，和 app.css 里的旧世系图样式（.tree-stage / .node / .zoom）
+ * 完全隔开；主题色由 app.css 的 :root 变量提供，这里每处都带 fallback，
+ * 单独加载也不会变成无色。
+ *
+ * 结构：
+ *   .ft                                  根（非空）
+ *     .ft-stage                          拖拽 / 缩放视口
+ *       svg.ft-canvas
+ *         g.ft-viewport
+ *           g.ft-edges
+ *             g.ft-child-links > path.ft-child-link(.is-active)
+ *             g.ft-partner-links > g.ft-partner[data-kind](.is-arc/.is-active)
+ *                 > path.ft-partner-line + circle.ft-partner-dot
+ *           g.ft-nodes
+ *             g.ft-node[data-sex](.is-selected/.is-pending)
+ *               rect.ft-card-ring
+ *               rect.ft-card
+ *               rect.ft-branch-strip
+ *               circle.ft-avatar + text.ft-avatar-text
+ *               text.ft-node-name
+ *               text.ft-node-meta
+ *               rect.ft-pending-badge-bg + text.ft-pending-badge-text
+ *     .ft-zoom > button.ft-zoom-btn(.ft-zoom-fit)
+ *     .ft-hint
+ *   .ft.ft-empty                         空状态
+ */
+
+.ft {
+  /* 主题变量（app.css 没定义时用 fallback，保证树单独也好看） */
+  --ft-bg: var(--bg, #f4f3ee);
+  --ft-surface: var(--surface, #ffffff);
+  --ft-surface-soft: var(--surface-soft, #faf9f6);
+  --ft-ink: var(--ink, #1f2320);
+  --ft-muted: var(--muted, #6d746f);
+  --ft-line: var(--line, #dedfd8);
+  --ft-line-soft: var(--line-soft, #ebebe5);
+  --ft-primary: var(--primary, #2f6b5b);
+  --ft-primary-strong: var(--primary-strong, #245548);
+  --ft-primary-soft: var(--primary-soft, #e8f1ee);
+  --ft-male: var(--male, #3d6f9e);
+  --ft-female: var(--female, #b35f78);
+  --ft-unknown: var(--unknown, #8a908b);
+  --ft-warning: var(--warning, #b26a1b);
+  --ft-edge: #bcc3bb;
+  --ft-shadow-sm: var(--shadow-sm, 0 1px 2px rgba(31, 35, 32, 0.07), 0 4px 10px rgba(31, 35, 32, 0.05));
+  --ft-font-sans: var(
+    --font-sans,
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans SC",
+    "Source Han Sans SC",
+    system-ui,
+    sans-serif
+  );
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  color: var(--ft-ink);
+  font-family: var(--ft-font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ft *,
+.ft *::before,
+.ft *::after {
+  box-sizing: border-box;
+}
+
+/* ── 画布与点阵背景 ─────────────────────────────────────────── */
+
+.ft-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background-color: var(--ft-bg);
+  background-image: radial-gradient(circle at 1px 1px, rgba(31, 35, 32, 0.07) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.ft-stage:active,
+.ft.is-dragging .ft-stage {
+  cursor: grabbing;
+}
+
+.ft-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* 连线不接收指针事件，把点击/拖拽都留给画布与卡片；
+   注意不要给 .ft-nodes 设 pointer-events: none——它会继承到节点，导致卡片点不中。 */
+.ft-edges {
+  pointer-events: none;
+}
+
+/* ── 连线 ───────────────────────────────────────────────────── */
+
+.ft-child-link {
+  fill: none;
+  stroke: var(--ft-edge);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ft-child-link.is-active {
+  stroke: var(--ft-primary);
+  stroke-width: 1.8;
+}
+
+.ft-partner-line {
+  fill: none;
+  stroke: var(--ft-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.ft-partner.is-arc .ft-partner-line {
+  stroke-width: 1.8;
+}
+
+/* 离异 / 分居：虚线区分；未记：点线；伴侣：实线。 */
+.ft-partner[data-kind="divorced"] .ft-partner-line,
+.ft-partner[data-kind="separated"] .ft-partner-line {
+  stroke: var(--ft-muted);
+  stroke-dasharray: 5 4;
+}
+
+.ft-partner[data-kind="unknown"] .ft-partner-line {
+  stroke: var(--ft-muted);
+  stroke-dasharray: 1 4;
+}
+
+.ft-partner.is-active .ft-partner-line {
+  stroke: var(--ft-primary-strong);
+  stroke-width: 2.4;
+}
+
+.ft-partner-dot {
+  fill: var(--ft-surface);
+  stroke: var(--ft-primary);
+  stroke-width: 1.8;
+}
+
+.ft-partner[data-kind="divorced"] .ft-partner-dot,
+.ft-partner[data-kind="separated"] .ft-partner-dot,
+.ft-partner[data-kind="unknown"] .ft-partner-dot {
+  stroke: var(--ft-muted);
+}
+
+.ft-partner.is-active .ft-partner-dot {
+  stroke: var(--ft-primary-strong);
+}
+
+/* ── 人物卡片 ───────────────────────────────────────────────── */
+
+.ft-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.ft-node text {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ft-card-ring {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.ft-node.is-selected .ft-card-ring {
+  stroke: var(--ft-primary);
+  opacity: 0.25;
+}
+
+.ft-card {
+  fill: var(--ft-surface);
+  stroke: var(--ft-line);
+  stroke-width: 1;
+  filter: drop-shadow(0 1px 2px rgba(31, 35, 32, 0.08))
+    drop-shadow(0 5px 12px rgba(31, 35, 32, 0.06));
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
+}
+
+.ft-node:hover .ft-card {
+  stroke: #b8c1bb;
+}
+
+/* 未审核：虚框 + 右上角待审角标。 */
+.ft-node.is-pending .ft-card {
+  stroke: var(--ft-warning);
+  stroke-dasharray: 6 4;
+}
+
+/* 选中：深绿描边 + 淡绿光环；同时待审时保留虚线。 */
+.ft-node.is-selected .ft-card {
+  stroke: var(--ft-primary-strong);
+  stroke-width: 2.2;
+  filter: drop-shadow(0 2px 4px rgba(47, 107, 91, 0.18))
+    drop-shadow(0 6px 14px rgba(31, 35, 32, 0.07));
+}
+
+.ft-node:focus-visible .ft-card {
+  stroke: var(--ft-primary);
+  stroke-width: 2;
+}
+
+/* 房色条：没有房（没有 fill 属性）时用浅灰。注意不能直接写 .ft-branch-strip { fill }，
+   否则 CSS 会盖掉 JS 写在 SVG 上的 fill 呈现属性。 */
+.ft-branch-strip:not([fill]) {
+  fill: var(--ft-line-soft);
+}
+
+.ft-branch-strip {
+  pointer-events: none;
+}
+
+.ft-avatar {
+  fill: var(--ft-unknown);
+  pointer-events: none;
+}
+
+.ft-node[data-sex="male"] .ft-avatar {
+  fill: var(--ft-male);
+}
+
+.ft-node[data-sex="female"] .ft-avatar {
+  fill: var(--ft-female);
+}
+
+.ft-node[data-sex="unknown"] .ft-avatar {
+  fill: var(--ft-unknown);
+}
+
+.ft-avatar-text {
+  fill: #ffffff;
+  font-family: var(--ft-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  text-anchor: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ft-node-name {
+  fill: var(--ft-ink);
+  font-family: var(--ft-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ft-node-meta {
+  fill: var(--ft-muted);
+  font-family: var(--ft-font-sans);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ft-pending-badge-bg {
+  fill: var(--ft-warning);
+  fill-opacity: 0.14;
+  pointer-events: none;
+}
+
+.ft-pending-badge-text {
+  fill: var(--ft-warning);
+  font-family: var(--ft-font-sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-anchor: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── 缩放按钮 / 操作提示 ────────────────────────────────────── */
+
+.ft-zoom {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ft-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ft-line);
+  border-radius: 9px;
+  background: var(--ft-surface);
+  color: var(--ft-ink);
+  font-family: var(--ft-font-sans);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--ft-shadow-sm);
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.ft-zoom-btn:hover {
+  border-color: var(--ft-primary);
+  background: var(--ft-primary-soft);
+  color: var(--ft-primary);
+}
+
+.ft-zoom-btn:active {
+  background: var(--ft-primary-soft);
+}
+
+.ft-zoom-btn:focus-visible {
+  outline: 2px solid var(--ft-primary);
+  outline-offset: 2px;
+}
+
+.ft-zoom-fit {
+  font-size: 16px;
+}
+
+.ft-hint {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 2;
+  padding: 5px 10px;
+  border: 1px solid var(--ft-line-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ft-muted);
+  font-family: var(--ft-font-sans);
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── 空状态 ─────────────────────────────────────────────────── */
+
+.ft-empty {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 32px 24px;
+  text-align: center;
+  background-color: var(--ft-bg);
+  background-image: radial-gradient(circle at 1px 1px, rgba(31, 35, 32, 0.07) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.ft-empty-art {
+  display: block;
+  width: 132px;
+  height: 79px;
+  margin-bottom: 10px;
+  overflow: visible;
+}
+
+.ft-empty-card {
+  fill: var(--ft-surface);
+  stroke: var(--ft-line);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 4px rgba(31, 35, 32, 0.06));
+}
+
+.ft-empty-line {
+  fill: none;
+  stroke: var(--ft-line);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ft-empty-title {
+  margin: 0;
+  color: var(--ft-ink);
+  font-family: var(--ft-font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+.ft-empty-hint {
+  margin: 0;
+  max-width: 36em;
+  color: var(--ft-muted);
+  font-family: var(--ft-font-sans);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+/* ── 窄屏 / 减少动效 ────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .ft-zoom {
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .ft-zoom-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ft-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft * {
+    transition: none !important;
+  }
+}

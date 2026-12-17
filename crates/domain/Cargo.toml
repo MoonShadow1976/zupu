@@ -1,0 +1,11 @@
+[package]
+name = "zupu-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "族谱领域模型：不依赖 IO，可脱离数据库与网络单独测试"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

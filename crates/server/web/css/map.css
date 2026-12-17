@@ -1,0 +1,1494 @@
+/* 故事地图 2.0（zmap-*）。
+ *
+ * 由 js/map.js 自己创建整个界面：工具栏 / 地图舞台（MapLibre 画布 + 图例 + 状态层 +
+ * 样式抽屉）/ 时间轴 / 自选人物弹层 / 标记弹窗。所有自定义 class 都以 zmap- 开头，
+ * 和 app.css / tree.css / detail.css / forms.css 隔开。
+ *
+ * 地图舞台的背景在 3D 球体模式下露在球体外面（地球是透明画布上的一颗球），
+ * 给一层深色径向渐变当「太空」；2D 平面模式下会被底图瓦片盖满。
+ */
+
+.zmap {
+  --zm-bg: var(--bg, #f4f3ee);
+  --zm-surface: var(--surface, #ffffff);
+  --zm-surface-soft: var(--surface-soft, #faf9f6);
+  --zm-surface-sunken: var(--surface-sunken, #f2f0ea);
+  --zm-ink: var(--ink, #1f2320);
+  --zm-ink-soft: var(--ink-soft, #3c423e);
+  --zm-muted: var(--muted, #6d746f);
+  --zm-muted-soft: var(--muted-soft, #929892);
+  --zm-line: var(--line, #dedfd8);
+  --zm-line-soft: var(--line-soft, #ebebe5);
+  --zm-primary: var(--primary, #2f6b5b);
+  --zm-primary-strong: var(--primary-strong, #245548);
+  --zm-primary-soft: var(--primary-soft, #e8f1ee);
+  --zm-warning: var(--warning, #b26a1b);
+  --zm-danger: var(--danger, #b5453a);
+  --zm-danger-soft: var(--danger-soft, #fbeeec);
+  --zm-shadow-sm: var(--shadow-sm, 0 1px 2px rgba(24, 32, 27, .05), 0 4px 12px rgba(24, 32, 27, .04));
+  --zm-shadow-md: var(--shadow-md, 0 8px 28px rgba(24, 32, 27, .1));
+  --zm-shadow-lg: var(--shadow-lg, 0 24px 70px rgba(20, 26, 23, .24));
+  --zm-font-sans: var(
+    --font-sans,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans SC",
+    "Hiragino Sans GB",
+    sans-serif
+  );
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--zm-surface-sunken);
+  color: var(--zm-ink);
+  font-family: var(--zm-font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.zmap,
+.zmap *,
+.zmap *::before,
+.zmap *::after {
+  box-sizing: border-box;
+}
+
+.zmap [hidden] {
+  display: none !important;
+}
+
+.zmap button,
+.zmap input,
+.zmap select {
+  font: inherit;
+}
+
+.zmap :focus-visible {
+  outline: 2px solid rgba(47, 107, 91, .35);
+  outline-offset: 2px;
+}
+
+/* ── 工具栏 ─────────────────────────────────────────────── */
+
+.zmap-toolbar {
+  position: relative;
+  z-index: 8;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 14px;
+  min-height: 52px;
+  padding: 9px 14px;
+  background: var(--zm-surface);
+  border-bottom: 1px solid var(--zm-line);
+  box-shadow: 0 1px 0 rgba(24, 32, 27, .02);
+}
+
+.zmap-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.zmap-scope-group {
+  flex: 1 1 auto;
+}
+
+.zmap-toolbar-group:last-child {
+  margin-left: auto;
+}
+
+.zmap-toolbar-spacer {
+  display: none;
+}
+
+.zmap-toolbar-label {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: .09em;
+  color: var(--zm-muted);
+  white-space: nowrap;
+}
+
+.zmap-scope-note {
+  min-width: 0;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--zm-muted);
+}
+
+.zmap-scope-note.is-warning {
+  color: var(--zm-warning);
+}
+
+.zmap-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--zm-line-soft);
+  border-radius: 10px;
+  background: var(--zm-surface-soft);
+}
+
+.zmap-seg-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 7px;
+  color: var(--zm-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.zmap-seg-btn:hover:not(:disabled) {
+  color: var(--zm-ink);
+}
+
+.zmap-seg-btn[aria-pressed="true"] {
+  background: var(--zm-surface);
+  color: var(--zm-primary-strong);
+  box-shadow: var(--zm-shadow-sm);
+}
+
+.zmap-seg-btn:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
+.zmap-tool-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--zm-line);
+  border-radius: 9px;
+  background: var(--zm-surface);
+  color: var(--zm-ink-soft);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+
+.zmap-tool-btn:hover {
+  border-color: var(--zm-primary);
+  color: var(--zm-primary-strong);
+  background: var(--zm-primary-soft);
+}
+
+.zmap-tool-btn[aria-expanded="true"],
+.zmap-tool-btn.is-active {
+  border-color: var(--zm-primary);
+  color: var(--zm-primary-strong);
+  background: var(--zm-primary-soft);
+}
+
+.zmap-select {
+  width: auto;
+  min-width: 106px;
+  height: 30px;
+  padding: 0 26px 0 9px;
+  border: 1px solid var(--zm-line);
+  border-radius: 9px;
+  background-color: var(--zm-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236d746f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  color: var(--zm-ink-soft);
+  font-size: 12.5px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.zmap-select:hover {
+  border-color: var(--zm-primary);
+}
+
+.zmap-select-small {
+  min-width: 84px;
+  height: 28px;
+  font-size: 12px;
+}
+
+/* 语言只有「中文 / English」两个选项，不必占底图选择那么宽。 */
+.zmap-lang-select {
+  min-width: 80px;
+}
+
+/* ── 地图舞台与画布 ─────────────────────────────────────── */
+
+.zmap-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #dbe6e2;
+}
+
+.zmap[data-projection="globe"] .zmap-stage {
+  background:
+    radial-gradient(120% 120% at 50% 42%, #263d36 0%, #16251f 48%, #09110e 100%);
+}
+
+.zmap-canvas,
+.zmap .zmap-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.zmap-canvas .maplibregl-canvas {
+  outline: none;
+}
+
+.zmap-canvas .maplibregl-ctrl-top-right {
+  top: 9px;
+  right: 9px;
+}
+
+.zmap-canvas .maplibregl-ctrl-group {
+  overflow: hidden;
+  border: 1px solid var(--zm-line);
+  border-radius: 11px;
+  background: var(--zm-surface);
+  box-shadow: var(--zm-shadow-sm);
+}
+
+.zmap-canvas .maplibregl-ctrl-group:not(:empty) {
+  box-shadow: var(--zm-shadow-sm);
+}
+
+.zmap-canvas .maplibregl-ctrl-group button {
+  width: 33px;
+  height: 33px;
+}
+
+.zmap-canvas .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--zm-line-soft);
+}
+
+.zmap-canvas .maplibregl-ctrl-group button:hover {
+  background-color: var(--zm-primary-soft);
+}
+
+.zmap-canvas .maplibregl-ctrl-attrib {
+  border-radius: 8px 0 0 0;
+  background: rgba(255, 255, 255, .82);
+  color: var(--zm-ink-soft);
+  font-size: 10px;
+  font-family: var(--zm-font-sans);
+}
+
+.zmap-canvas .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* ── 图例 ───────────────────────────────────────────────── */
+
+.zmap-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(46%, 360px);
+  max-height: min(42%, 150px);
+  padding: 8px 11px 9px;
+  border: 1px solid var(--zm-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: var(--zm-shadow-sm);
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+}
+
+.zmap-legend-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  color: var(--zm-muted);
+  white-space: nowrap;
+}
+
+.zmap-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 11px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.zmap-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 150px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--zm-ink-soft);
+}
+
+.zmap-legend-item.is-muted {
+  opacity: .5;
+}
+
+.zmap-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zmap-legend-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--zm-muted-soft);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92), 0 0 0 2.5px rgba(20, 26, 23, .14);
+}
+
+/* ── 加载 / 空态 / 错误 ─────────────────────────────────── */
+
+.zmap-state {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  width: min(430px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 22px 18px;
+  text-align: center;
+  border: 1px solid var(--zm-line);
+  border-radius: 16px;
+  background: var(--zm-surface);
+  box-shadow: var(--zm-shadow-md);
+}
+
+.zmap-state[data-kind="loading"] {
+  top: 50%;
+  flex-direction: row;
+  width: auto;
+  max-width: calc(100% - 32px);
+  padding: 11px 18px 11px 14px;
+  gap: 10px;
+  border-radius: 999px;
+}
+
+.zmap-state-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--zm-primary-soft);
+  color: var(--zm-primary-strong);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.zmap-state[data-kind="error"] .zmap-state-icon {
+  background: var(--zm-danger-soft);
+  color: var(--zm-danger);
+}
+
+.zmap-state[data-kind="empty"] .zmap-state-icon {
+  background: var(--zm-surface-sunken);
+  color: var(--zm-muted);
+}
+
+.zmap-state[data-kind="hint"] .zmap-state-icon {
+  background: var(--zm-primary-soft);
+  color: var(--zm-primary-strong);
+}
+
+.zmap-state[data-kind="loading"] .zmap-state-icon {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--zm-line);
+  border-top-color: var(--zm-primary);
+  background: transparent;
+  font-size: 0;
+  animation: zmap-spin .7s linear infinite;
+}
+
+.zmap-state-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  color: var(--zm-ink);
+}
+
+.zmap-state[data-kind="loading"] .zmap-state-title {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--zm-ink-soft);
+}
+
+.zmap-state-body {
+  margin: 0;
+  max-width: 34em;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--zm-muted);
+  overflow-wrap: anywhere;
+}
+
+.zmap-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+@keyframes zmap-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── 样式抽屉 ───────────────────────────────────────────── */
+
+.zmap-stylepanel {
+  position: absolute;
+  top: 12px;
+  right: 54px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(292px, calc(100% - 66px));
+  max-height: calc(100% - 24px);
+  overflow: hidden;
+  border: 1px solid var(--zm-line);
+  border-radius: 14px;
+  background: var(--zm-surface);
+  box-shadow: var(--zm-shadow-md);
+}
+
+.zmap-style-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 9px 8px 14px;
+  border-bottom: 1px solid var(--zm-line-soft);
+}
+
+.zmap-style-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: .04em;
+}
+
+.zmap-iconbtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--zm-muted);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.zmap-iconbtn:hover {
+  background: var(--zm-surface-sunken);
+  color: var(--zm-ink);
+}
+
+.zmap-style-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 14px 4px;
+}
+
+.zmap-style-lead {
+  margin: 10px 0 2px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--zm-muted);
+}
+
+.zmap-style-section {
+  padding: 9px 0 5px;
+  border-top: 1px dashed var(--zm-line-soft);
+}
+
+.zmap-style-lead + .zmap-style-section {
+  border-top: 0;
+}
+
+.zmap-style-section-title {
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  color: var(--zm-muted);
+}
+
+.zmap-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--zm-ink-soft);
+  cursor: pointer;
+}
+
+.zmap-check input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--zm-primary);
+}
+
+.zmap-check-block .zmap-field-hint {
+  margin: 0 0 8px 23px;
+}
+
+.zmap-field-hint {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--zm-muted);
+}
+
+.zmap-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--zm-ink-soft);
+}
+
+.zmap-field-inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 27px;
+}
+
+.zmap-field-name {
+  white-space: nowrap;
+}
+
+.zmap-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zmap-field-value {
+  font-size: 11px;
+  color: var(--zm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.zmap-field.is-disabled {
+  opacity: .45;
+}
+
+.zmap-field.is-disabled .zmap-color,
+.zmap-field.is-disabled .zmap-range-input {
+  cursor: not-allowed;
+}
+
+.zmap-color {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--zm-line);
+  border-radius: 7px;
+  background: var(--zm-surface-soft);
+  cursor: pointer;
+}
+
+.zmap-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.zmap-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 5px;
+}
+
+.zmap-color::-moz-color-swatch {
+  border: 0;
+  border-radius: 5px;
+}
+
+.zmap-range-input {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--zm-primary);
+  cursor: pointer;
+}
+
+.zmap-county-status {
+  margin: 3px 0 2px;
+}
+
+.zmap-style-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 8px 14px;
+  border-top: 1px solid var(--zm-line-soft);
+  background: var(--zm-surface-soft);
+}
+
+.zmap-style-foot-note {
+  font-size: 10.5px;
+  color: var(--zm-muted);
+}
+
+.zmap-textbtn {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--zm-primary-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zmap-textbtn:hover {
+  background: var(--zm-primary-soft);
+}
+
+/* ── 时间轴 ─────────────────────────────────────────────── */
+
+.zmap-timeline {
+  position: relative;
+  z-index: 8;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 16px 11px;
+  border-top: 1px solid var(--zm-line);
+  background: var(--zm-surface);
+  box-shadow: 0 -6px 20px rgba(20, 26, 23, .05);
+}
+
+.zmap-caption-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 21px;
+}
+
+.zmap-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--zm-ink-soft);
+}
+
+.zmap-caption-empty {
+  font-size: 12.5px;
+  color: var(--zm-muted);
+}
+
+.zmap-cap-index {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: .03em;
+  color: var(--zm-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zmap-cap-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 650;
+  color: var(--zm-ink);
+}
+
+.zmap-cap-date,
+.zmap-cap-kind {
+  white-space: nowrap;
+}
+
+.zmap-cap-place {
+  color: var(--zm-muted);
+  overflow-wrap: anywhere;
+}
+
+.zmap-cap-precision {
+  padding: 0 7px;
+  border: 1px solid var(--zm-line-soft);
+  border-radius: 999px;
+  background: var(--zm-surface-soft);
+  color: var(--zm-muted);
+  font-size: 10.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.zmap-cap-sep {
+  color: var(--zm-muted-soft);
+}
+
+.zmap-timeline-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--zm-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.zmap-county-chip {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 1px 9px;
+  border: 1px solid rgba(47, 107, 91, .28);
+  border-radius: 999px;
+  background: var(--zm-primary-soft);
+  color: var(--zm-primary-strong);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.65;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.zmap-county-chip:hover {
+  border-color: var(--zm-primary);
+  background: #dcebe5;
+}
+
+.zmap-county-chip.is-off {
+  border-style: dashed;
+  border-color: var(--zm-line);
+  background: var(--zm-surface-soft);
+  color: var(--zm-muted);
+}
+
+.zmap-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.zmap-play {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 84px;
+  padding: 6px 13px;
+  border: 1px solid var(--zm-primary);
+  border-radius: 9px;
+  background: var(--zm-primary);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(47, 107, 91, .22);
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.zmap-play:hover:not(:disabled) {
+  border-color: var(--zm-primary-strong);
+  background: var(--zm-primary-strong);
+}
+
+.zmap-play.is-playing {
+  background: var(--zm-surface);
+  color: var(--zm-primary-strong);
+  box-shadow: none;
+}
+
+.zmap-play.is-playing:hover:not(:disabled) {
+  background: var(--zm-primary-soft);
+}
+
+.zmap-play:disabled {
+  opacity: .5;
+  box-shadow: none;
+}
+
+.zmap-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  accent-color: var(--zm-primary);
+  cursor: pointer;
+}
+
+.zmap-range:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.zmap-progress {
+  flex: 0 0 auto;
+  min-width: 52px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--zm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 自选人物弹层 ───────────────────────────────────────── */
+
+.zmap-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.zmap-picker-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 22, 18, .46);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.zmap-picker-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(640px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--zm-line);
+  border-radius: 16px;
+  background: var(--zm-surface);
+  box-shadow: var(--zm-shadow-lg);
+}
+
+.zmap-picker-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 12px 8px 18px;
+}
+
+.zmap-picker-heading {
+  min-width: 0;
+}
+
+.zmap-picker-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: .03em;
+}
+
+.zmap-picker-sub {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--zm-muted);
+}
+
+.zmap-picker-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 18px 0;
+}
+
+.zmap-picker-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--zm-line);
+  border-radius: 9px;
+  background: var(--zm-surface-soft);
+  color: var(--zm-ink);
+  font-size: 13px;
+}
+
+.zmap-picker-all {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.zmap-picker-meta {
+  flex: 0 0 auto;
+  padding: 6px 18px 5px;
+}
+
+.zmap-picker-count {
+  font-size: 11.5px;
+  color: var(--zm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.zmap-picker-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+  padding: 3px 8px 8px;
+  overflow-y: auto;
+  border-top: 1px solid var(--zm-line-soft);
+}
+
+.zmap-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.zmap-pick-row:hover {
+  background: var(--zm-surface-sunken);
+}
+
+.zmap-pick-row input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--zm-primary);
+}
+
+.zmap-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+  color: var(--zm-ink);
+}
+
+.zmap-pick-meta {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--zm-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.zmap-picker-empty {
+  margin: 16px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--zm-muted);
+}
+
+.zmap-picker-foot {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--zm-line-soft);
+  background: var(--zm-surface-soft);
+}
+
+.zmap-btn {
+  padding: 7px 14px;
+  border: 1px solid var(--zm-line);
+  border-radius: 8px;
+  background: var(--zm-surface);
+  color: var(--zm-ink-soft);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+
+.zmap-btn:hover:not(:disabled) {
+  border-color: var(--zm-primary);
+  background: var(--zm-primary-soft);
+  color: var(--zm-primary-strong);
+}
+
+.zmap-btn-primary {
+  border-color: var(--zm-primary);
+  background: var(--zm-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.zmap-btn-primary:hover:not(:disabled) {
+  border-color: var(--zm-primary-strong);
+  background: var(--zm-primary-strong);
+  color: #fff;
+}
+
+.zmap-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* ── 点弹窗（MapLibre Popup 内容） ──────────────────────── */
+
+.zmap-popup .maplibregl-popup-content {
+  padding: 14px 15px 13px;
+  border: 1px solid var(--line, #dedfd8);
+  border-radius: 13px;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #1f2320);
+  font-family: var(--font-sans, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+  box-shadow: 0 14px 36px rgba(14, 22, 18, .24);
+}
+
+.zmap-popup .maplibregl-popup-close-button {
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted, #6d746f);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.zmap-popup .maplibregl-popup-close-button:hover {
+  background: var(--surface-sunken, #f2f0ea);
+  color: var(--ink, #1f2320);
+}
+
+.zmap-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 200px;
+  max-width: 290px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.zmap-pop-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-right: 20px;
+}
+
+.zmap-pop-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 0 0 3px rgba(20, 26, 23, .14);
+}
+
+.zmap-pop-name {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .02em;
+}
+
+.zmap-pop-kind {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft, #e8f1ee);
+  color: var(--primary-strong, #245548);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.zmap-pop-facts {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.zmap-pop-facts dt {
+  color: var(--muted, #6d746f);
+}
+
+.zmap-pop-facts dd {
+  margin: 0;
+  color: var(--ink-soft, #3c423e);
+  overflow-wrap: anywhere;
+}
+
+.zmap-pop-title {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink, #1f2320);
+  overflow-wrap: anywhere;
+}
+
+.zmap-pop-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--ink-soft, #3c423e);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.zmap-pop-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 5px 12px;
+  border: 1px solid var(--primary, #2f6b5b);
+  border-radius: 8px;
+  background: var(--primary, #2f6b5b);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.zmap-pop-btn:hover {
+  border-color: var(--primary-strong, #245548);
+  background: var(--primary-strong, #245548);
+}
+
+/* ── 引擎不可用 / 初始化失败 ────────────────────────────── */
+
+.zmap.zmap-fatal {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: auto;
+  background:
+    radial-gradient(900px 500px at 20% 0%, #e7efe9 0%, transparent 60%),
+    radial-gradient(700px 420px at 100% 100%, #f1e9dc 0%, transparent 55%),
+    var(--zm-bg);
+}
+
+.zmap-fatal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(460px, 100%);
+  padding: 26px 26px 22px;
+  text-align: center;
+  border: 1px solid var(--zm-line);
+  border-radius: 18px;
+  background: var(--zm-surface);
+  box-shadow: var(--zm-shadow-sm);
+}
+
+.zmap-fatal-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--zm-danger-soft);
+  color: var(--zm-danger);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.zmap-fatal-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: .02em;
+}
+
+.zmap-fatal-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--zm-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.zmap-fatal-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--zm-muted);
+}
+
+/* ── 滚动条 ─────────────────────────────────────────────── */
+
+.zmap-style-body::-webkit-scrollbar,
+.zmap-picker-list::-webkit-scrollbar,
+.zmap-legend-items::-webkit-scrollbar {
+  width: 8px;
+}
+
+.zmap-style-body::-webkit-scrollbar-thumb,
+.zmap-picker-list::-webkit-scrollbar-thumb,
+.zmap-legend-items::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(109, 116, 111, .3);
+  background-clip: content-box;
+}
+
+.zmap-style-body,
+.zmap-picker-list,
+.zmap-legend-items {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(109, 116, 111, .36) transparent;
+}
+
+/* ── 响应式 ─────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .zmap-toolbar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 0;
+    padding: 8px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .zmap-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .zmap-toolbar-group {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .zmap-toolbar-group:last-child {
+    margin-left: 0;
+  }
+
+  .zmap-toolbar-label,
+  .zmap-scope-note {
+    display: none;
+  }
+
+  .zmap-seg-btn {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  .zmap-tool-btn {
+    height: 29px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .zmap-select {
+    min-width: 96px;
+    height: 29px;
+    font-size: 12px;
+  }
+
+  .zmap-stage {
+    min-height: 0;
+  }
+
+  .zmap-legend {
+    left: 8px;
+    bottom: 8px;
+    max-width: min(62%, 320px);
+    max-height: 34%;
+    padding: 6px 9px 7px;
+  }
+
+  .zmap-legend-item {
+    max-width: 120px;
+    font-size: 11.5px;
+  }
+
+  .zmap-canvas .maplibregl-ctrl-top-right {
+    top: 8px;
+    right: 8px;
+  }
+
+  .zmap-canvas .maplibregl-ctrl-group button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .zmap-stylepanel {
+    top: 8px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: calc(100% - 16px);
+  }
+
+  .zmap-timeline {
+    gap: 5px;
+    padding: 9px 12px 10px;
+  }
+
+  .zmap-caption {
+    gap: 2px 6px;
+    font-size: 12.5px;
+  }
+
+  .zmap-timeline-meta {
+    font-size: 10.5px;
+  }
+
+  .zmap-transport {
+    gap: 8px;
+  }
+
+  .zmap-play {
+    min-width: 74px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .zmap-progress {
+    min-width: 44px;
+    font-size: 11px;
+  }
+
+  .zmap-picker {
+    padding: 10px;
+  }
+
+  .zmap-picker-card {
+    max-height: 100%;
+    border-radius: 14px;
+  }
+
+  .zmap-state {
+    top: 44%;
+  }
+
+  .zmap-state[data-kind="loading"] {
+    top: 50%;
+  }
+}
+
+@media (max-width: 560px) {
+  .zmap-timeline-meta {
+    display: none;
+  }
+
+  .zmap-county-chip {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .zmap-caption-row {
+    gap: 0;
+  }
+
+  .zmap-seg-btn {
+    padding: 4px 7px;
+    font-size: 11.5px;
+  }
+
+  .zmap-play {
+    min-width: 66px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+
+  .zmap-progress {
+    min-width: 40px;
+    font-size: 10.5px;
+  }
+
+  .zmap-legend {
+    max-width: min(70%, 288px);
+  }
+
+  .zmap-cap-precision {
+    font-size: 10px;
+  }
+
+  .zmap-style-foot-note {
+    display: none;
+  }
+
+  .zmap-style-foot {
+    justify-content: flex-end;
+  }
+
+  .zmap-picker-head {
+    padding: 13px 8px 6px 14px;
+  }
+
+  .zmap-picker-tools {
+    padding: 4px 14px 0;
+  }
+
+  .zmap-picker-meta {
+    padding: 6px 14px 5px;
+  }
+
+  .zmap-picker-foot {
+    padding: 9px 12px 10px;
+  }
+
+  .zmap-pop {
+    min-width: 170px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zmap-state[data-kind="loading"] .zmap-state-icon {
+    animation-duration: 2.4s;
+  }
+}

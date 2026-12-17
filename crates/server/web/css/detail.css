@@ -1,0 +1,559 @@
+/* 人物详情面板的组件样式。
+ *
+ * 只负责详情面板内部的卡片、家庭关系、生卒地点、事件与传统字段；
+ * #detail 的宽度、边框、滚动以及基础按钮（.primary/.ghost）由 app.css 提供。
+ * 颜色一律走 app.css 的 CSS 变量，并带一份兜底值，方便单独查看本文件。
+ */
+
+/* ── 头部：头像 + 姓名 + 摘要 + 操作 ─────────────────── */
+
+.person-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-soft, #ebebe5);
+}
+
+.person-avatar {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: .02em;
+  background: var(--unknown, #8a908b);
+  box-shadow: 0 1px 2px rgba(31, 35, 32, .12);
+  user-select: none;
+}
+
+.person-avatar.male { background: var(--male, #3d6f9e); }
+.person-avatar.female { background: var(--female, #b35f78); }
+.person-avatar.unknown { background: var(--unknown, #8a908b); }
+
+.person-headline {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.person-name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: .01em;
+  color: var(--ink, #1f2320);
+  overflow-wrap: anywhere;
+}
+
+.person-summary {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted, #6d746f);
+  overflow-wrap: anywhere;
+}
+
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.person-actions .ghost {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* 小号按钮：详情里的行内动作。用双类名压过 app.css 的 .ghost / .primary。 */
+.ghost.btn-xs,
+.primary.btn-xs {
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 1.45;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.ghost.danger { color: var(--danger, #b5453a); }
+
+.ghost.danger:hover {
+  color: var(--danger, #b5453a);
+  border-color: var(--danger, #b5453a);
+  background: rgba(181, 69, 58, .07);
+}
+
+/* ── 待审提示条 ───────────────────────────────────────── */
+
+.review-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid rgba(178, 106, 27, .28);
+  border-left: 3px solid var(--warning, #b26a1b);
+  border-radius: 8px;
+  background: rgba(178, 106, 27, .09);
+  color: #7a4a12;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* ── 通用区块 ─────────────────────────────────────────── */
+
+.detail-section {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--surface-soft, #faf9f6);
+  border: 1px solid var(--line-soft, #ebebe5);
+  border-radius: var(--radius, 10px);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--muted, #6d746f);
+}
+
+.section-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.empty-note {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted, #6d746f);
+}
+
+.empty-note.error-note { color: var(--danger, #b5453a); }
+
+/* ── 家庭关系 ─────────────────────────────────────────── */
+
+.family-group + .family-group {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-soft, #ebebe5);
+}
+
+.family-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.family-group-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink, #1f2320);
+}
+
+.family-group-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.family-list,
+.relation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.family-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 8px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line-soft, #ebebe5);
+  border-radius: 8px;
+}
+
+.family-row.empty-row {
+  background: transparent;
+  border-style: dashed;
+}
+
+.family-row.add-row {
+  min-height: 0;
+  padding: 2px 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.family-role {
+  flex: 0 0 34px;
+  font-size: 11.5px;
+  color: var(--muted, #6d746f);
+}
+
+.family-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.family-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.family-empty {
+  font-size: 12.5px;
+  color: var(--muted, #6d746f);
+}
+
+.family-meta {
+  font-size: 11.5px;
+  color: var(--muted, #6d746f);
+  white-space: nowrap;
+}
+
+.name-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink, #1f2320);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: color .15s ease, text-decoration-color .15s ease;
+  overflow-wrap: anywhere;
+}
+
+.name-link:hover {
+  color: var(--primary, #2f6b5b);
+  text-decoration-color: currentColor;
+}
+
+.name-link:focus-visible {
+  outline: 2px solid var(--primary, #2f6b5b);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.name-missing {
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--muted, #6d746f);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft, #e8f1ee);
+  color: var(--primary-strong, #245548);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.badge.warn {
+  background: rgba(178, 106, 27, .12);
+  color: var(--warning, #b26a1b);
+}
+
+/* 配偶卡片 */
+
+.relation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line-soft, #ebebe5);
+  border-radius: 8px;
+}
+
+.relation-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.relation-head .family-actions { margin-left: auto; }
+
+.relation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted, #6d746f);
+}
+
+.meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.meta-label {
+  font-size: 11px;
+  color: var(--muted, #6d746f);
+}
+
+.meta-value { color: var(--ink, #1f2320); }
+
+.relation-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink, #1f2320);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 生卒与地点 ───────────────────────────────────────── */
+
+.life-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.life-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.life-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--primary, #2f6b5b);
+}
+
+.life-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.life-date { font-variant-numeric: tabular-nums; }
+
+.place-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dashed currentColor;
+  background: transparent;
+  font: inherit;
+  font-size: inherit;
+  line-height: 1.4;
+  color: var(--primary, #2f6b5b);
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.place-link:hover { color: var(--primary-strong, #245548); }
+
+.place-link:focus-visible {
+  outline: 2px solid var(--primary, #2f6b5b);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.place-name { overflow-wrap: anywhere; }
+
+.place-missing {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--muted, #6d746f);
+}
+
+/* ── 简介 / 事略 ──────────────────────────────────────── */
+
+.detail-prose {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--ink, #1f2320);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 房 ───────────────────────────────────────────────── */
+
+.branch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.branch-text { font-size: 12.5px; }
+.branch-text.muted { color: var(--muted, #6d746f); }
+
+/* ── 事件 ─────────────────────────────────────────────── */
+
+.events-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.event-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line-soft, #ebebe5);
+  font-size: 12.5px;
+}
+
+.event-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.event-when {
+  flex: 0 0 76px;
+  padding-top: 1px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--primary, #2f6b5b);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.event-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.event-kind {
+  font-weight: 600;
+  color: var(--ink, #1f2320);
+}
+
+.event-title { color: var(--ink, #1f2320); overflow-wrap: anywhere; }
+
+.event-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted, #6d746f);
+}
+
+.event-desc {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.event-item.pending .event-kind { color: var(--warning, #b26a1b); }
+
+/* ── 传统谱牒 ─────────────────────────────────────────── */
+
+.fact-list {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.fact-list dt { color: var(--muted, #6d746f); }
+.fact-list dd { margin: 0; color: var(--ink, #1f2320); overflow-wrap: anywhere; }
+
+/* ── 窄屏 ─────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .person-avatar {
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .person-name { font-size: 18px; }
+  .person-actions { margin-left: 0; }
+  .detail-section { margin-top: 12px; padding: 10px 12px; }
+  .event-when { flex-basis: 64px; }
+}
+
+@media (max-width: 520px) {
+  .family-row { flex-wrap: wrap; }
+  .family-actions { width: 100%; margin-left: 0; justify-content: flex-end; }
+  .event-item { flex-wrap: wrap; }
+  .event-when { flex-basis: 100%; padding-top: 0; }
+  .event-actions { margin-left: 0; width: 100%; justify-content: flex-end; }
+}

@@ -1,0 +1,903 @@
+/* 地点级联选择器 / 地点弹窗 / 地图选点 —— place-dev
+ *
+ * 全部 class 使用 plc- / place- 前缀：place-field 等旧类在 forms.css 里已不再被新
+ * place.js 使用，互不覆盖。颜色、圆角、阴影沿用 app.css 的 tokens。
+ *
+ * 主要 class：
+ *   .plc-field .plc-trigger → 触发框（.plc-tchip / .plc-sep / .plc-open / .plc-clear / .plc-sub）
+ *   .plc-popover .plc-tabs .plc-tab .plc-panel → 挂在 body 上的 fixed popover
+ *   .plc-cascade .plc-chips .plc-chip .plc-level-head .plc-search .plc-list .plc-item → 共享级联
+ *   .plc-existing-* / .plc-fields / .plc-pin* / .plc-pop-foot → 已有地点 / 详细地址 / 选点行
+ *   .plc-map-overlay .plc-map-modal .plc-map-canvas … → 地图选点弹窗
+ *   .plc-dialog-map .plc-dialog-cascade .plc-infer-hint … → openPlaceDialog 内联级联与小地图
+ */
+
+/* 显隐：display:flex 等规则会盖掉 UA 的 [hidden]，这里统一兜底。 */
+.plc-field [hidden],
+.plc-popover [hidden],
+.plc-map-overlay [hidden],
+.place-dialog-body [hidden] {
+  display: none !important;
+}
+
+/* ── 触发框 ──────────────────────────────────────────── */
+
+.plc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.plc-control {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plc-trigger {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 3px;
+  padding: 5px 30px 5px 7px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.plc-trigger:hover {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.plc-trigger.is-open {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px rgba(47, 107, 91, .14);
+}
+
+.plc-trigger-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.plc-trigger-placeholder {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-soft);
+  overflow-wrap: anywhere;
+}
+
+.plc-trigger-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.plc-trigger-detail {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.plc-open {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.plc-open:hover {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.plc-clear {
+  flex: 0 0 auto;
+  width: 30px;
+  min-height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.plc-clear:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* 触发框里的层级 chip（点击重新选择该级） */
+.plc-tchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 2px 5px 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.plc-tchip:hover {
+  border-color: var(--primary);
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+}
+
+.plc-tchip-tag {
+  flex: 0 0 auto;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.plc-tchip-text {
+  overflow-wrap: anywhere;
+}
+
+.plc-tchip.is-empty {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
+.plc-tchip.is-empty .plc-tchip-tag {
+  background: transparent;
+  color: var(--muted-soft);
+}
+
+.plc-sep {
+  flex: 0 0 auto;
+  color: var(--muted-soft);
+  font-size: 11px;
+}
+
+.plc-sub {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* ── popover 外壳（挂 body，fixed 定位，由 JS 写 left/top/width/max-height） ── */
+
+.plc-popover {
+  position: fixed;
+  z-index: 70;
+  width: min(470px, calc(100vw - 16px));
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+}
+
+.plc-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.plc-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 7px 11px;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.plc-tab:hover { color: var(--ink); }
+
+.plc-tab.is-active {
+  color: var(--primary-strong);
+  font-weight: 600;
+  border-bottom-color: var(--primary);
+}
+
+.plc-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 12px 12px;
+  overscroll-behavior: contain;
+}
+
+.plc-tab-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted-soft);
+}
+
+.plc-allow-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.plc-pop-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-top: 8px;
+  margin-top: 1px;
+  border-top: 1px dashed var(--line-soft);
+}
+
+.plc-foot-hint {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.plc-done {
+  flex: 0 0 auto;
+  padding: 5px 13px;
+  font-size: 12px;
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+/* ── 共享级联 ─────────────────────────────────────────── */
+
+.plc-cascade {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.plc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.plc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.plc-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary-strong);
+}
+
+.plc-chip.is-set {
+  background: var(--primary-soft);
+  border-color: #c8dfd8;
+  color: var(--primary-strong);
+}
+
+.plc-chip.is-empty {
+  border-style: dashed;
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+.plc-chip-tag {
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.plc-chip.is-set .plc-chip-tag { color: var(--primary); }
+
+.plc-chip-text { overflow-wrap: anywhere; }
+
+.plc-chip-sep {
+  color: var(--muted-soft);
+  font-size: 11px;
+}
+
+.plc-chip-reset {
+  margin-left: auto;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.plc-chip-reset:hover { color: var(--danger); }
+
+.plc-level-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.plc-level-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.plc-level-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.plc-search-wrap { min-width: 0; }
+
+.plc-popover .plc-search {
+  padding: 6px 9px;
+  font-size: 12.5px;
+  background: var(--surface-soft);
+}
+
+.plc-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  max-height: min(240px, 34vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.plc-item {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plc-item:hover,
+.plc-item:focus-visible { background: var(--primary-soft); }
+
+.plc-item.is-selected {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.plc-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.plc-item-check {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--primary);
+}
+
+.plc-list-empty {
+  margin: 0;
+  padding: 9px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* 行政区数据加载中 / 失败重试 */
+.plc-admin-loading {
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.plc-admin-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid #ecc9c2;
+  border-radius: 8px;
+  background: var(--danger-soft);
+}
+
+.plc-admin-error p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a2419;
+  overflow-wrap: anywhere;
+}
+
+.plc-admin-error .plc-admin-hint { color: var(--muted); }
+
+.plc-admin-retry {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* ── 详细地址 / 别名 / 选点行 ─────────────────────────── */
+
+.plc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.plc-input-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.plc-input-field > span {
+  font-size: 11px;
+  letter-spacing: .03em;
+  color: var(--muted);
+}
+
+.plc-popover .plc-input-field input {
+  padding: 6px 8px;
+  font-size: 12.5px;
+  background: var(--surface);
+}
+
+.plc-pin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 9px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.plc-pin-main {
+  flex: 1 1 210px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.plc-pin-label {
+  font-size: 10.5px;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+
+.plc-pin-status {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.plc-pin-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plc-pin-actions .ghost {
+  padding: 4px 8px;
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+
+.plc-map-note {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--warning);
+}
+
+/* ── 已有地点 ────────────────────────────────────────── */
+
+.plc-popover .plc-existing-search {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+.plc-existing-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 44px;
+  max-height: min(260px, 36vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.plc-existing-item {
+  flex: 0 0 auto;
+  width: 100%;
+  display: block;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.plc-existing-item:hover,
+.plc-existing-item:focus-visible { background: var(--primary-soft); }
+
+.plc-existing-item.is-selected {
+  background: var(--primary-soft);
+  border-color: #c8dfd8;
+}
+
+.plc-existing-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plc-existing-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.plc-existing-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.plc-existing-modern {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.plc-existing-meta {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted-soft);
+  overflow-wrap: anywhere;
+}
+
+.plc-empty {
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ── 地图选点弹窗 ────────────────────────────────────── */
+
+.plc-map-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.plc-map-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 26, 23, .48);
+}
+
+.plc-map-modal {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+}
+
+.plc-map-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.plc-map-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  overflow-wrap: anywhere;
+}
+
+.plc-map-close { flex: 0 0 auto; }
+
+.plc-map-canvas {
+  flex: 1 1 auto;
+  width: 100%;
+  height: min(52vh, 400px);
+  min-height: 240px;
+  background: var(--surface-sunken);
+}
+
+.plc-map-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.plc-map-info {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.plc-map-readout {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.plc-map-tip {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.plc-map-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.plc-map-actions .primary,
+.plc-map-actions .ghost {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
+/* ── openPlaceDialog：内联级联 / 小地图 / 坐标行 ─────── */
+
+.plc-dialog-cascade {
+  min-width: 0;
+  padding: 8px 9px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.plc-dialog-cascade .plc-list {
+  background: var(--surface);
+  max-height: min(220px, 30vh);
+}
+
+.plc-infer-hint {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px dashed #e2c79d;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.plc-dialog-mapwrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.plc-dialog-map {
+  width: 100%;
+  height: min(42vh, 260px);
+  min-height: 200px;
+  overflow: hidden;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.plc-map-fallback {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #ead7b8;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.plc-coord-grid { align-items: start; }
+
+.plc-coord-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.plc-coord-clear {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.plc-coord-hint {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.place-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.place-dialog-body > .hint { margin: 0; }
+
+.place-dialog-body .form-section { gap: 6px; }
+
+/* ── 窄屏 ────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .plc-panel { padding: 8px 9px 10px; gap: 8px; }
+  .plc-tab { padding: 7px 9px; font-size: 12px; }
+  .plc-trigger { padding: 5px 28px 5px 6px; }
+  .plc-list { max-height: min(210px, 30vh); }
+  .plc-existing-list { max-height: min(240px, 34vh); }
+  .plc-map-overlay { padding: 8px; }
+  .plc-map-modal { max-height: calc(100vh - 16px); border-radius: 12px; }
+  .plc-map-canvas { height: 44vh; min-height: 220px; }
+  .plc-map-foot { padding: 8px 10px 10px; }
+  .plc-dialog-map { height: 34vh; min-height: 190px; }
+  .plc-foot-hint { flex-basis: 100%; }
+  .plc-pin-actions { width: 100%; }
+}
+
+@media (max-width: 420px) {
+  .plc-tchip-tag { display: none; }
+  .plc-chip-reset { margin-left: 0; }
+  .plc-map-actions { width: 100%; justify-content: flex-end; }
+}

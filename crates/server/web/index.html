@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>族谱</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6b5b'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='serif'%3E谱%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/static/css/tree.css">
+<link rel="stylesheet" href="/static/css/detail.css">
+<link rel="stylesheet" href="/static/css/forms.css">
+<link rel="stylesheet" href="/static/css/place.css">
+<link rel="stylesheet" href="/static/css/auth.css">
+<link rel="stylesheet" href="/static/css/map.css">
+</head>
+<body>
+<header id="topbar" hidden>
+  <button type="button" id="menu-toggle" class="icon" aria-label="族人与筛选">☰</button>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">谱</span>
+    <h1 id="genealogy-title">族谱</h1>
+  </div>
+  <nav id="tabs" role="tablist">
+    <button type="button" class="tab" data-view="tree" role="tab">家族树</button>
+    <button type="button" class="tab" data-view="map" role="tab">故事地图</button>
+  </nav>
+  <div id="topbar-right">
+    <button type="button" id="toggle-traditional" class="ghost traditional-toggle" aria-pressed="false" title="显示 / 隐藏传统谱牒字段（字、号、字辈、排行、世次）">传统字段</button>
+    <select id="branch-filter" class="compact" aria-label="按房筛选" hidden></select>
+    <button type="button" id="pending-badge" class="ghost" hidden></button>
+    <button type="button" id="manage-users" class="ghost" hidden>成员</button>
+    <button type="button" id="data-button" class="ghost" hidden title="导入 / 导出 GEDCOM、CSV、TXT">数据</button>
+    <button type="button" id="feedback-button" class="ghost">反馈</button>
+    <button type="button" id="current-user" class="user-chip" hidden></button>
+    <button type="button" id="add-person" class="primary" hidden>＋ 添加成员</button>
+  </div>
+</header>
+
+<main hidden>
+  <aside id="sidebar">
+    <div class="sidebar-head">
+      <span class="sidebar-title">族人</span>
+      <span class="sidebar-hint">点击查看家族关系</span>
+    </div>
+    <input id="search" type="search" placeholder="搜索姓名" aria-label="搜索族人">
+    <ul id="person-list"></ul>
+  </aside>
+
+  <section id="stage">
+    <div id="tree-view" class="view"></div>
+    <div id="map-view" class="view" hidden></div>
+  </section>
+
+  <aside id="detail" hidden></aside>
+</main>
+
+<section id="auth" class="auth-screen" hidden></section>
+
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+
+<script src="/static/vendor/maplibre-gl.js"></script>
+<script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

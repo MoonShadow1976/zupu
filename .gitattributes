@@ -1,0 +1,10 @@
+# 统一源码为 LF，跨 Windows / macOS / Linux 构建与 cargo fmt --check 行为一致。
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.db binary
+*.gz binary
+*.zip binary
